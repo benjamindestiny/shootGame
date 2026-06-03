@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Cyber Shooter</title>
+    <style>
+        :root {
+            --neon-green: #39ff14;
+            --neon-blue: #00f0ff;
+            --neon-red: #ff0055;
+            --space-bg: #0a0a16;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #05050a;
+            color: #ffffff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 2rem;
+            letter-spacing: 4px;
+            color: var(--neon-blue);
+            text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        .instructions {
+            margin-bottom: 15px;
+            font-size: 0.9rem;
+            color: #888;
+        }
+
+        .game-bar {
+            display: flex;
+            justify-content: space-between;
+            width: 600px;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 5px #fff;
+        }
+
+        #game-container {
+            width: 600px;
+            height: 500px;
+            background-color: var(--space-bg);
+            border: 3px solid var(--neon-blue);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.3);
+            position: relative;
+            overflow: hidden;
+            border-radius: 8px;
+        }
+
+        #player {
+            width: 40px;
+            height: 25px;
+            background: linear-gradient(to top, var(--neon-blue), #ffffff);
+            position: absolute;
+            bottom: 15px;
+            left: 280px; /* Center start */
+            border-radius: 5px 5px 0 0;
+            box-shadow: 0 0 15px var(--neon-blue);
+        }
+
+        /* Small nose cone for the ship */
+        #player::after {
+            content: '';
+            position: absolute;
+            top: -8px;
+            left: 15px;
+            width: 100%;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-bottom: 8px solid #ffffff;
+        }
+
+        .laser {
+            width: 4px;
+            height: 15px;
+            background-color: var(--neon-green);
+            position: absolute;
+            box-shadow: 0 0 10px var(--neon-green);
+            border-radius: 2px;
+        }
+
+        .alien {
+            width: 35px;
+            height: 25px;
+            background: linear-gradient(135deg, var(--neon-red), #ff00ff);
+            position: absolute;
+            border-radius: 50% 50% 20% 20%;
+            box-shadow: 0 0 12px var(--neon-red);
+        }
+
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 22, 0.9);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        #game-over-screen h2 {
+            color: var(--neon-red);
+            font-size: 3rem;
+            margin: 0 0 20px 0;
+            text-shadow: 0 0 15px var(--neon-red);
+        }
+
+        .btn {
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            font-family: inherit;
+            background: transparent;
+            color: var(--neon-green);
+            border: 2px solid var(--neon-green);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(57, 255, 20, 0.2);
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+
+        .btn:hover {
+            background: var(--neon-green);
+            color: #000;
+            box-shadow: 0 0 20px var(--neon-green);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>CYBER SHOOTER</h1>
+    <div class="instructions">Use [◀ / ▶] Arrow Keys to Move | Press [Spacebar] to Fire</div>
+
+    <div class="game-bar">
+        <div>SCORE: <span id="score-val">0</span></div>
+        <div>LIVES: <span id="lives-val">3</span></div>
+    </div>
+
+    <div id="game-container">
+        <div id="player"></div>
+        
+        <div id="game-over-screen">
+            <h2>GAME OVER</h2>
+            <button class="btn" id="restart-btn">Play Again</button>
+        </div>
+    </div>
+    <script>
+
+  const container = document.getElementById('game-container');
+const player = document.getElementById('player');
+const scoreDisplay = document.getElementById('score-val');
+const livesDisplay = document.getElementById('lives-val');
+const gameOverScreen = document.getElementById('game-over-screen');
+const restartBtn = document.getElementById('restart-btn');
+
+const containerWidth = 600;
+const containerHeight = 500;
+const playerWidth = 40;
+const playerSpeed = 8;
+
+let playerX = 280;
+let score = 0;
+let lives = 3;
+let isGameOver = false;
+let activeKeys = {};
+
+let gameLoopId;
+let spawnIntervalId;
+
+let lasers = [];
+let aliens = [];
+
+// INPUT
+window.addEventListener('keydown', (e) => {
+    activeKeys[e.key] = true;
+
+    if (e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();
+        fireLaser();
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    activeKeys[e.key] = false;
+});
+
+restartBtn.addEventListener('click', resetGame);
+
+// SHOOT
+function fireLaser() {
+    if (isGameOver) return;
+
+    const laser = document.createElement('div');
+    laser.classList.add('laser');
+
+    const laserX = playerX + (playerWidth / 2) - 2;
+    const laserY = 50;
+
+    laser.style.left = `${laserX}px`;
+    laser.style.bottom = `${laserY}px`;
+
+    container.appendChild(laser);
+    lasers.push({ element: laser, x: laserX, y: laserY });
+}
+
+// ENEMY SPAWN
+function spawnAlien() {
+    if (isGameOver) return;
+
+    const alien = document.createElement('div');
+    alien.classList.add('alien');
+
+    const alienX = Math.floor(Math.random() * (containerWidth - 40));
+    const alienY = 0;
+
+    alien.style.left = `${alienX}px`;
+    alien.style.top = `${alienY}px`;
+
+    container.appendChild(alien);
+    aliens.push({ element: alien, x: alienX, y: alienY });
+}
+
+// GAME LOOP
+function update() {
+    if (isGameOver) return;
+
+    if (activeKeys['ArrowLeft'] && playerX > 0) {
+        playerX -= playerSpeed;
+    }
+    if (activeKeys['ArrowRight'] && playerX < containerWidth - playerWidth) {
+        playerX += playerSpeed;
+    }
+
+    player.style.left = `${playerX}px`;
+
+    // move lasers
+    for (let i = lasers.length - 1; i >= 0; i--) {
+        let l = lasers[i];
+        l.y += 10;
+        l.element.style.bottom = `${l.y}px`;
+
+        if (l.y > containerHeight) {
+            l.element.remove();
+            lasers.splice(i, 1);
+        }
+    }
+
+    // move aliens
+    for (let j = aliens.length - 1; j >= 0; j--) {
+        let a = aliens[j];
+        a.y += 2.5;
+        a.element.style.top = `${a.y}px`;
+
+        if (a.y > containerHeight) {
+            a.element.remove();
+            aliens.splice(j, 1);
+
+            lives--;
+            livesDisplay.textContent = lives;
+
+            if (lives <= 0) {
+                endGame();
+                return;
+            }
+        }
+    }
+
+    checkCollisions();
+
+    gameLoopId = requestAnimationFrame(update);
+}
+
+// COLLISION
+function checkCollisions() {
+    for (let i = lasers.length - 1; i >= 0; i--) {
+        let l = lasers[i];
+
+        let laserTop = containerHeight - l.y;
+        let laserLeft = l.x;
+
+        for (let j = aliens.length - 1; j >= 0; j--) {
+            let a = aliens[j];
+
+            if (
+                laserLeft > a.x &&
+                laserLeft < a.x + 35 &&
+                laserTop > a.y &&
+                laserTop < a.y + 25
+            ) {
+                l.element.remove();
+                a.element.remove();
+
+                lasers.splice(i, 1);
+                aliens.splice(j, 1);
+
+                score += 10;
+                scoreDisplay.textContent = score;
+
+                break;
+            }
+        }
+    }
+}
+
+// GAME OVER
+function endGame() {
+    isGameOver = true;
+    cancelAnimationFrame(gameLoopId);
+    clearInterval(spawnIntervalId);
+    gameOverScreen.style.display = 'flex';
+}
+
+// RESET
+function resetGame() {
+    lasers.forEach(l => l.element.remove());
+    aliens.forEach(a => a.element.remove());
+
+    lasers = [];
+    aliens = [];
+
+    score = 0;
+    lives = 3;
+    playerX = 280;
+    isGameOver = false;
+
+    scoreDisplay.textContent = score;
+    livesDisplay.textContent = lives;
+
+    player.style.left = `${playerX}px`;
+    gameOverScreen.style.display = 'none';
+
+    gameLoopId = requestAnimationFrame(update);
+    spawnIntervalId = setInterval(spawnAlien, 1000);
+}
+
+// START GAME
+gameLoopId = requestAnimationFrame(update);
+spawnIntervalId = setInterval(spawnAlien, 1000);
+    </script>
+</body>
+</html>
